@@ -1,7 +1,11 @@
 package com.tthayer.printpal
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +23,8 @@ import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.textentry.LightTextEditResult
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
+import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -111,14 +117,25 @@ class NoteScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, NoteVi
 
         PrintPalScaffold(title = "PRINT NOTE", onBack = { goBack() }) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
             ) {
-                ActionRow(if (text.isBlank()) "Write a Note" else "Edit Note") { openEditor() }
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                // The note itself, in a text box: tap anywhere in it to edit
+                // (opens the multi-line keyboard editor).
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 160.dp)
+                        .border(1.dp, LightThemeTokens.colors.content.copy(alpha = 0.35f))
+                        .lightClickable { openEditor() }
+                        .padding(16.dp),
+                ) {
                     if (text.isBlank()) {
                         LightText(
-                            text = "Nothing here yet. Notes from Light's built-in Notes tool " +
-                                "can't be read by PrintPal yet — type or paste the text here instead.",
+                            text = "Tap here to write your note…\n\n" +
+                                "(Notes from Light's built-in Notes tool can't be read by PrintPal yet.)",
                             variant = LightTextVariant.Copy,
                             lighten = true,
                         )
