@@ -8,6 +8,10 @@ Wi-Fi printer over IPP (the protocol behind AirPrint/Mopria). Built with the
   `READ_MEDIA_IMAGES`), PrintPal renders it to a one-page PDF (EXIF rotation
   honoured, Letter or A4) and sends it to your printer with IPP Print-Job.
   Copies and paper size are adjustable per print.
+- **Print a Code** — scan a code (e.g. one displayed in
+  [Passes](https://github.com/fenleon/passes)) with the camera, or type/paste
+  its contents; PrintPal re-renders it (QR, Aztec, Data Matrix, PDF417, and
+  common 1D formats, via ZXing) and prints it full-page.
 - **Print a Note** — type or paste text with the Light keyboard, PrintPal
   wraps and paginates it into a PDF and prints it.
 - **Printer Settings** — enter your printer's IP address or hostname,
@@ -16,6 +20,23 @@ Wi-Fi printer over IPP (the protocol behind AirPrint/Mopria). Built with the
 - Every job is also saved as a PDF under the Tool Manager **Printed PDFs**
   directory (`exports/`), so you can download it to a computer and print it
   there if the printer is unreachable. Exports are not backed up.
+
+## Printing codes from Passes — and why PrintPal can't detect Passes
+
+Passes (`com.fenleon.passes`) keeps its codes in a `passes.json` file inside
+its own sandboxed files directory, with no Tool Manager provider or other
+export. **No SDK tool can read another tool's storage**, and the Light SDK
+exposes no package-manager/query API to tools (no `Context`; `getSystemService`,
+`contentResolver`, reflection and `startActivity` are all blocked by the SDK
+plugin), so PrintPal **cannot detect whether Passes is installed**. The
+"Print a Code" entry is therefore always shown and works for any code:
+display the code fullscreen in Passes, scan it in PrintPal, print.
+
+Two fidelity notes: PrintPal re-encodes the payload (Passes preserves the
+exact scanned symbol grid because re-encodes can differ, e.g. Aztec); the
+printed symbol is valid and scannable but may not be module-identical.
+Binary payloads (ML Kit raw bytes ≠ text) are flagged in the UI for the
+same reason.
 
 ## Notes on the Notes tool
 

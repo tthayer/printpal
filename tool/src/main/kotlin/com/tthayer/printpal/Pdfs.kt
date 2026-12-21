@@ -92,6 +92,57 @@ fun decodeForPrint(bytes: ByteArray, maxEdge: Int = MAX_PRINT_EDGE): Bitmap? {
     return rotated
 }
 
+/**
+ * One-page PDF for a rendered code: [title] at the top, the code centred in
+ * the remaining page, and the payload text under it when short enough.
+ */
+fun codePdf(bitmap: Bitmap, paper: PaperSize, title: String, payload: String?): ByteArray {
+    val doc = PdfDocument()
+    val page = doc.startPage(PdfDocument.PageInfo.Builder(paper.widthPt, paper.heightPt, 1).create())
+    val canvas: Canvas = page.canvas
+    canvas.drawColor(Color.WHITE)
+    val margin = 54f
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = 20f
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+    }
+    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        textSize = 11f
+        typeface = android.graphics.Typeface.MONOSPACE
+    }
+    var y = margin - titlePaint.fontMetrics.ascent
+    if (title.isNotBlank()) {
+        canvas.drawText(title, margin, y, titlePaint)
+        y += (titlePaint.fontMetrics.descent - titlePaint.fontMetrics.ascent) * 1.6f
+    }
+    val subLines = payload?.takeIf { it.isNotBlank() }?.let {
+        wrapText(it, paper.widthPt - margin * 2) { line -> subPaint.measureText(line) }.take(6)
+    } ?: emptyList()
+    val subHeight = subLines.size * (subPaint.fontMetrics.descent - subPaint.fontMetrics.ascent) * 1.3f
+
+    val availW = paper.widthPt - margin * 2
+    val availH = paper.heightPt - (y - (margin - titlePaint.fontMetrics.ascent)) - margin - subHeight - 12f
+    val scale = minOf(availW / bitmap.width, availH / bitmap.height)
+    val destW = bitmap.width * scale
+    val destH = bitmap.height * scale
+    val left = (paper.widthPt - destW) / 2
+    val top = y + 12f
+    canvas.drawBitmap(bitmap, null, RectF(left, top, left + destW, top + destH), null)
+
+    var subY = top + destH + 24f - subPaint.fontMetrics.ascent
+    for (line in subLines) {
+        canvas.drawText(line, margin, subY, subPaint)
+        subY += (subPaint.fontMetrics.descent - subPaint.fontMetrics.ascent) * 1.3f
+    }
+    doc.finishPage(page)
+    val out = ByteArrayOutputStream()
+    doc.writeTo(out)
+    doc.close()
+    return out.toByteArray()
+}
+
 /** One-page PDF with [bitmap] fitted (contain, centred) inside the margins. */
 fun photoPdf(bitmap: Bitmap, paper: PaperSize, title: String): ByteArray {
     val doc = PdfDocument()
