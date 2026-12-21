@@ -33,7 +33,8 @@ data class IppResponse(
     fun first(name: String): String? = attributes[name]?.firstOrNull()
     fun firstInt(name: String): Int? = first(name)?.toIntOrNull()
 
-    val ok: Boolean get() = statusCode == 0x0000
+    /** Successful class (0x00xx): includes 0x0001 ignored-or-substituted, which Brother returns. */
+    val ok: Boolean get() = statusCode in 0x0000..0x00FF
 }
 
 object Ipp {
@@ -99,22 +100,9 @@ object Ipp {
             ),
         )
 
-    /** Additional values of a multi-valued attribute use tag 0x00 and an empty name. */
-    private fun ByteArrayOutputStream.moreValuesAttr(valueTag: Byte, values: List<String>) {
-        values.forEachIndexed { index, value ->
-            val bytes = value.toByteArray(Charsets.UTF_8)
-            if (index == 0) {
-                write(valueTag.toInt())
-            } else {
-                write(VT_UNSPECIFIED.toInt())
-            }
-            write(0)
-            write(0)
-            write((bytes.size shr 8) and 0xFF)
-            write(bytes.size and 0xFF)
-            write(bytes)
-        }
-    }
+    // Additional values of a multi-valued attribute repeat the attribute's
+    // value-tag with an empty name (as CUPS does). Tag 0x00 here makes some
+    // printers (Brother) hang waiting for more input.
 
     fun getPrinterAttributesRequest(printerUri: String, requestId: Int = 1): ByteArray =
         header(OP_GET_PRINTER_ATTRIBUTES, requestId).apply {
@@ -122,13 +110,13 @@ object Ipp {
             textAttr(VT_CHARSET, "attributes-charset", "utf-8")
             textAttr(VT_LANGUAGE, "attributes-natural-language", "en")
             textAttr(VT_URI, "printer-uri", printerUri)
-            // Multi-valued requested-attributes: subsequent values use tag
-            // 0x00 with an empty name (see attr()).
+            // Multi-valued requested-attributes: subsequent values repeat the
+            // keyword tag with an empty name.
             textAttr(VT_KEYWORD, "requested-attributes", "printer-state")
             listOf(
                 "printer-state-message", "printer-make-and-model",
                 "printer-uri-supported", "media-supported", "document-format-supported",
-            ).forEach { textAttr(VT_UNSPECIFIED, "", it) }
+            ).forEach { textAttr(VT_KEYWORD, "", it) }
             write(TAG_END.toInt())
         }.toByteArray()
 
@@ -265,7 +253,10 @@ class IppPrinterClient(private val connectTimeoutMs: Int = 5_000, private val re
             runCatching {
                 val uri = printerUri(settings.host, settings.port, path)
                 val response = exchange(settings.host, settings.port, path, Ipp.getPrinterAttributesRequest(uri))
-                if (!response.ok) return@withContext null
+                if (!response.ok) {
+                    android.util.Log.d("PrintPalIpp", "probe $path -> IPP status 0x${response.statusCode.toString(16)}")
+                    return@withContext null
+                }
                 PrinterInfo(
                     makeAndModel = response.first("printer-make-and-model"),
                     state = response.firstInt("printer-state"),
@@ -273,6 +264,8 @@ class IppPrinterClient(private val connectTimeoutMs: Int = 5_000, private val re
                     uriSupported = response.first("printer-uri-supported"),
                     mediaSupported = response.attributes["media-supported"] ?: emptyList(),
                 )
+            }.onFailure {
+                android.util.Log.d("PrintPalIpp", "probe $path failed: $it")
             }.getOrNull()
         }
 
@@ -306,8 +299,7 @@ class IppPrinterClient(private val connectTimeoutMs: Int = 5_000, private val re
     }
 
     private fun exchange(host: String, port: Int, path: String, ippBody: ByteArray): IppResponse {
-        val raw: ByteArray
-        Socket().use { socket ->
+        val response = Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), connectTimeoutMs)
             socket.soTimeout = readTimeoutMs
             val out = socket.getOutputStream()
@@ -321,36 +313,93 @@ class IppPrinterClient(private val connectTimeoutMs: Int = 5_000, private val re
             out.write(head)
             out.write(ippBody)
             out.flush()
-            raw = socket.getInputStream().readBytes()
+            readHttpResponse(socket.getInputStream())
         }
-        val headerEnd = raw.indexOfDoubleCrlf()
-        if (headerEnd < 0) throw IppException("No HTTP response from printer")
-        val headers = String(raw, 0, headerEnd, Charsets.US_ASCII)
-        val statusLine = headers.lineSequence().firstOrNull() ?: throw IppException("Empty printer response")
+        val (statusLine, headers, decoded) = response
         val httpStatus = statusLine.split(' ').getOrNull(1)?.toIntOrNull()
             ?: throw IppException("Bad printer response: $statusLine")
         if (httpStatus !in 200..299) {
             throw IppException("Printer returned HTTP $httpStatus")
         }
-        val body = raw.copyOfRange(headerEnd + 4, raw.size)
-        val decoded = if (headers.contains("Transfer-Encoding: chunked", ignoreCase = true)) {
-            Ipp.decodeChunked(body)
-        } else {
-            body
-        }
         if (decoded.size < 8) throw IppException("Printer returned no IPP data")
         return Ipp.parseResponse(decoded)
     }
 
-    private fun ByteArray.indexOfDoubleCrlf(): Int {
-        for (i in 0 until size - 3) {
-            if (this[i] == '\r'.code.toByte() && this[i + 1] == '\n'.code.toByte() &&
-                this[i + 2] == '\r'.code.toByte() && this[i + 3] == '\n'.code.toByte()
-            ) {
-                return i
+    /**
+     * Reads one HTTP response, bounded by Content-Length / chunked framing
+     * when present — some printers keep the connection open despite
+     * "Connection: close", so reading to EOF would stall until timeout.
+     * Returns (status line, header block, decoded body).
+     */
+    private fun readHttpResponse(input: java.io.InputStream): Triple<String, String, ByteArray> {
+        val headerBytes = java.io.ByteArrayOutputStream()
+        var matched = 0
+        val terminator = byteArrayOf(
+            '\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte(),
+        )
+        while (matched < 4) {
+            val b = input.read()
+            if (b < 0) break
+            headerBytes.write(b)
+            matched = if (b.toByte() == terminator[matched]) matched + 1 else 0
+            if (headerBytes.size() > 64 * 1024) throw IppException("Printer response headers too large")
+        }
+        if (matched < 4) throw IppException("No HTTP response from printer")
+        val headers = String(headerBytes.toByteArray(), 0, headerBytes.size() - 4, Charsets.US_ASCII)
+        val statusLine = headers.lineSequence().firstOrNull() ?: throw IppException("Empty printer response")
+        val contentLength = headers.lineSequence()
+            .firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
+            ?.substringAfter(':')?.trim()?.toIntOrNull()
+        val body: ByteArray = when {
+            headers.contains("Transfer-Encoding: chunked", ignoreCase = true) ->
+                Ipp.decodeChunked(readChunkedBody(input))
+            contentLength != null -> readExact(input, contentLength)
+            else -> input.readBytes()
+        }
+        return Triple(statusLine, headers, body)
+    }
+
+    private fun readExact(input: java.io.InputStream, count: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(minOf(count, 8192))
+        var remaining = count
+        while (remaining > 0) {
+            val read = input.read(buf, 0, minOf(buf.size, remaining))
+            if (read < 0) break
+            out.write(buf, 0, read)
+            remaining -= read
+        }
+        return out.toByteArray()
+    }
+
+    /** Reads a chunked body verbatim (still chunk-encoded) so [Ipp.decodeChunked] can decode it. */
+    private fun readChunkedBody(input: java.io.InputStream): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val line = StringBuilder()
+        fun readLine(): String {
+            line.setLength(0)
+            while (true) {
+                val b = input.read()
+                if (b < 0) return line.toString()
+                if (b == '\n'.code) return line.toString()
+                if (b != '\r'.code) line.append(b.toChar())
             }
         }
-        return -1
+        while (true) {
+            val sizeLine = readLine()
+            out.write(sizeLine.toByteArray(Charsets.US_ASCII))
+            out.write('\r'.code); out.write('\n'.code)
+            val size = sizeLine.substringBefore(';').trim().toIntOrNull(16) ?: break
+            if (size == 0) {
+                // Trailer lines until empty line (usually just CRLF).
+                while (readLine().isNotEmpty()) { /* discard */ }
+                break
+            }
+            out.write(readExact(input, size))
+            out.write('\r'.code); out.write('\n'.code)
+            readExact(input, 2) // trailing CRLF after chunk data
+        }
+        return out.toByteArray()
     }
 }
 

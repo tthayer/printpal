@@ -53,6 +53,12 @@ class IppTest {
             "printer-uri-supported", "media-supported", "document-format-supported",
         ).forEach { assertTrue(text.contains(it), "missing $it") }
         assertEquals(Ipp.TAG_END, req.last())
+        // Additional values repeat the keyword tag (0x44) with an empty name —
+        // tag 0x00 here makes Brother printers hang (verified on device).
+        val secondValueAt = text.indexOf("printer-state-message")
+        assertEquals(Ipp.VT_KEYWORD, req[secondValueAt - 5])
+        assertEquals(0.toByte(), req[secondValueAt - 4])
+        assertEquals(0.toByte(), req[secondValueAt - 3])
     }
 
     /** Builds a minimal IPP response: ok + printer group with state enum and model text. */
@@ -86,6 +92,12 @@ class IppTest {
             listOf("na_letter_8.5x11in", "iso_a4_210x297mm"),
             response.attributes["media-supported"],
         )
+    }
+
+    @Test
+    fun `parseResponse treats 0x0001 ignored-or-substituted as ok`() {
+        val bytes = sampleResponse().also { it[3] = 0x01 }
+        assertTrue(Ipp.parseResponse(bytes).ok)
     }
 
     @Test
