@@ -115,12 +115,16 @@ fun StatusText(status: String?) {
 }
 
 @Composable
-fun ActionRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun ActionRow(
+    label: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onClick: () -> Unit,
+) {
     LightText(
         text = label,
         variant = LightTextVariant.Button,
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .lightClickable(enabled = enabled) { onClick() }
             .padding(vertical = 16.dp),
     )

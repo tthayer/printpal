@@ -81,6 +81,12 @@ class PhotoListViewModel(private val media: LightMedia) : LightViewModel<Unit>()
     }
 }
 
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1024 * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
+    bytes >= 1024 -> "${bytes / 1024} KB"
+    else -> "$bytes B"
+}
+
 class PhotoListScreen(sealedActivity: SealedLightActivity) :
     LightScreen<Unit, PhotoListViewModel>(sealedActivity) {
 
@@ -156,11 +162,13 @@ class PhotoListScreen(sealedActivity: SealedLightActivity) :
                                     }
                                     Column(modifier = Modifier.padding(start = 16.dp)) {
                                         LightText(text = photo.name, variant = LightTextVariant.Copy, maxLines = 2)
-                                        LightText(
-                                            text = "${photo.sizeBytes / 1024} KB",
-                                            variant = LightTextVariant.Detail,
-                                            lighten = true,
-                                        )
+                                        if (photo.sizeBytes > 0) {
+                                            LightText(
+                                                text = formatSize(photo.sizeBytes),
+                                                variant = LightTextVariant.Detail,
+                                                lighten = true,
+                                            )
+                                        }
                                     }
                                 }
                             }

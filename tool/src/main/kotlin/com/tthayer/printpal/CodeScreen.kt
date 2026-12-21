@@ -5,8 +5,10 @@ import android.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -107,13 +109,19 @@ class CodeViewModel(
         val codeKind = kind.value
         renderError.value = null
         viewModelScope.launch {
-            val raster = withContext(Dispatchers.IO) { renderCode(text, codeKind) }
-            if (raster == null) {
+            try {
+                val raster = withContext(Dispatchers.IO) { renderCode(text, codeKind) }
+                if (raster == null) {
+                    preview.value = null
+                    renderError.value = "That doesn't look like a valid ${codeKind.label} code."
+                    return@launch
+                }
+                preview.value = raster.toBitmap().asImageBitmap()
+            } catch (e: Exception) {
+                android.util.Log.e("PrintPalCode", "render failed", e)
                 preview.value = null
-                renderError.value = "That doesn't look like a valid ${codeKind.label} code."
-                return@launch
+                renderError.value = "Render failed: ${e.message}"
             }
-            preview.value = raster.toBitmap().asImageBitmap()
         }
     }
 
@@ -208,19 +216,23 @@ class CodeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, CodeVi
             Column(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 16.dp),
             ) {
-                ActionRow("Scan a Code") { scanning = true }
-                ActionRow("Type a Code") {
-                    editText(
-                        title = "Code Contents",
-                        text = viewModel.payload.value ?: "",
-                        singleLine = false,
-                        showBackButton = true,
-                    ) { result ->
-                        if (result is LightTextEditResult.Submitted) viewModel.onTyped(result.text)
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    ActionRow("Scan", modifier = Modifier.weight(1f)) { scanning = true }
+                    ActionRow("Type", modifier = Modifier.weight(1f)) {
+                        editText(
+                            title = "Code Contents",
+                            text = viewModel.payload.value ?: "",
+                            singleLine = false,
+                            showBackButton = true,
+                        ) { result ->
+                            if (result is LightTextEditResult.Submitted) viewModel.onTyped(result.text)
+                        }
                     }
                 }
+                // Fixed height, not weight(1f): on the LP3 the weighted box
+                // collapsed to a sliver and the preview never showed.
                 Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(100.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     val bitmap = preview
@@ -237,8 +249,7 @@ class CodeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, CodeVi
                             lighten = true,
                         )
                         payload == null -> LightText(
-                            text = "Show a code in Passes (or anywhere) and scan it, " +
-                                "or type its contents — PrintPal re-renders and prints it.",
+                            text = "Show a code in Passes and scan it, or type its contents.",
                             variant = LightTextVariant.Copy,
                             lighten = true,
                         )
