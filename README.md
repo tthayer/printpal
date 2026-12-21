@@ -1,0 +1,70 @@
+# PrintPal
+
+Print photos from your Light Phone III Album and notes as text, directly to a
+Wi-Fi printer over IPP (the protocol behind AirPrint/Mopria). Built with the
+[Light SDK](https://github.com/lightphone/light-sdk) for LightOS.
+
+- **Print a Photo** — pick a photo from the Album (via `LightMedia` /
+  `READ_MEDIA_IMAGES`), PrintPal renders it to a one-page PDF (EXIF rotation
+  honoured, Letter or A4) and sends it to your printer with IPP Print-Job.
+  Copies and paper size are adjustable per print.
+- **Print a Note** — type or paste text with the Light keyboard, PrintPal
+  wraps and paginates it into a PDF and prints it.
+- **Printer Settings** — enter your printer's IP address or hostname,
+  tap *Find Printer* to probe the usual IPP queue paths (`/print`,
+  `/ipp/print`, …), and pick Letter/A4. Settings persist on-device.
+- Every job is also saved as a PDF under the Tool Manager **Printed PDFs**
+  directory (`exports/`), so you can download it to a computer and print it
+  there if the printer is unreachable. Exports are not backed up.
+
+## Notes on the Notes tool
+
+Light's built-in Notes tool has **no SDK read API** as of SDK 0.4.7: there is
+no notes method in `LightServiceMethod`, and its storage is private to that
+app. PrintPal's Note screen therefore takes text directly (type/paste). If
+Light exposes a notes-read service method, PrintPal can list real notes —
+see the issue draft at the bottom of this file's history / TODO in code
+search for `notes` in `../light-sdk/sdk/shared`.
+
+## Printer requirements
+
+- Wi-Fi (IPP) printer on the same network as the phone, IPP enabled
+  (most Brother/HP/Epson/Canon Wi-Fi printers; developed against a Brother
+  laser). PrintPal speaks plain IPP over port 631 — if your printer only
+  accepts IPP over TLS, jobs will fail with an HTTP/connection error and the
+  exported PDF is your fallback.
+- USB and Bluetooth printers are not supported: the Light SDK permission
+  allow-list has no USB/Bluetooth permissions.
+- Android's system print spooler (`PrintManager`) cannot be used: SDK tools
+  are barred from `getSystemService` / `android.app.*` by the SDK plugin.
+
+## Building locally
+
+This repo is trimmed to the files Light's build server requires
+(`gradle.properties`, `tool/lighttool.toml`, `tool/build.gradle.kts`,
+`tool/src`). To build locally, copy `tool/` into a checkout of
+[lightphone/light-sdk](https://github.com/lightphone/light-sdk) (replacing
+the sample `tool/`), set `sdk.dir` in `local.properties`, then:
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17   # or any JDK 17
+./gradlew :tool:testDebugUnitTest :tool:assembleDebug
+```
+
+## Installing on a Light Phone III
+
+Debug build, from the light-sdk checkout with the phone on the same network:
+
+```bash
+./gradlew :tool:uploadTool -Pdevice.ip=<phone-ip> -Pdevice.token=<tool-manager-key>
+```
+
+Or sideload with `adb install tool/build/outputs/apk/debug/tool-debug.apk`
+(see the Light SDK README's uploading/dev-mode notes). For the Tool Library,
+enable developer mode on the Light dashboard, register this repo, and submit
+a build from a public commit.
+
+## Privacy
+
+No analytics, no tracking, no accounts. Photos and notes never leave the
+phone except to the printer address you configure, on your own network.
