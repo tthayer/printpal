@@ -74,6 +74,25 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17   # or any JDK 17
 ./gradlew :tool:testDebugUnitTest :tool:assembleDebug
 ```
 
+## Releasing
+
+`.github/workflows/release.yml` builds and publishes a GitHub Release when
+you push a tag matching `versionName` in `tool/lighttool.toml`:
+
+```bash
+git tag v1.2.1
+git push origin v1.2.1
+```
+
+CI checks out the Light SDK at the `sdkVersion` pinned in
+`gradle.properties`, drops in `tool/`, runs unit tests + lint, builds the
+release APK, and attaches `PrintPal-<version>.apk` to the release. Manual
+*dispatch* runs build the APK as a workflow artifact without publishing.
+
+For the Light Tool Library, Light's build server builds from the repo
+itself (public repo + dashboard registration, see below) — the GitHub
+Release APK is for direct sideloading/distribution.
+
 ## Installing on a Light Phone III
 
 Debug build, from the light-sdk checkout with the phone on the same network:

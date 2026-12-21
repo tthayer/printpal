@@ -1,0 +1,105 @@
+name: Release
+
+# Cut a release by tagging a version that matches versionName in
+# tool/lighttool.toml:
+#
+#   git tag v1.2.1
+#   git push origin v1.2.1
+#
+# The workflow builds the release APK (unit tests + lint + assembleRelease)
+# from a Light SDK checkout pinned to sdkVersion in gradle.properties, and
+# publishes a GitHub Release with the APK attached. Manual runs
+# (workflow_dispatch) build the APK as a workflow artifact without releasing.
+#
+# Note: Light's Tool Library build server builds submission builds from the
+# repo itself; this workflow produces the distributable APK for a release.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out PrintPal
+        uses: actions/checkout@v4
+
+      - name: Read pinned SDK version and tool version
+        id: versions
+        shell: bash
+        run: |
+          SDK_VERSION=$(grep '^sdkVersion=' gradle.properties | cut -d= -f2 | tr -d ' \r')
+          VERSION_NAME=$(grep '^versionName' tool/lighttool.toml | cut -d'"' -f2)
+          if [ -z "$SDK_VERSION" ] || [ -z "$VERSION_NAME" ]; then
+            echo "::error::Could not read sdkVersion / versionName"
+            exit 1
+          fi
+          echo "sdk_version=$SDK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "v$VERSION_NAME" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $VERSION_NAME in tool/lighttool.toml"
+            exit 1
+          fi
+
+      - name: Check out Light SDK (pinned to sdkVersion)
+        uses: actions/checkout@v4
+        with:
+          repository: lightphone/light-sdk
+          ref: v${{ steps.versions.outputs.sdk_version }}
+          path: light-sdk
+
+      - name: Install PrintPal tool into the SDK tree
+        shell: bash
+        run: |
+          rm -rf light-sdk/tool
+          cp -R tool light-sdk/tool
+          echo "sdk.dir=$ANDROID_HOME" > light-sdk/local.properties
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test, lint, and build release APK
+        working-directory: light-sdk
+        run: ./gradlew :tool:testDebugUnitTest :tool:lintDebug :tool:assembleRelease --console=plain
+
+      - name: Stage release asset
+        id: asset
+        shell: bash
+        run: |
+          ASSET="PrintPal-${{ steps.versions.outputs.version_name }}.apk"
+          cp "light-sdk/tool/build/outputs/apk/release/tool-release.apk" "$ASSET"
+          {
+            echo "asset=$ASSET"
+            echo "Built PrintPal-${{ steps.versions.outputs.version_name }}.apk (SDK ${{ steps.versions.outputs.sdk_version }})" >> "$GITHUB_STEP_SUMMARY"
+          } >> "$GITHUB_OUTPUT"
+          ls -lh "$ASSET"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.asset.outputs.asset }}
+          path: ${{ steps.asset.outputs.asset }}
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PrintPal ${{ steps.versions.outputs.version_name }}
+          files: ${{ steps.asset.outputs.asset }}
+          generate_release_notes: true
+          fail_on_error: true
