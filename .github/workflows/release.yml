@@ -102,4 +102,4 @@ jobs:
           name: PrintPal ${{ steps.versions.outputs.version_name }}
           files: ${{ steps.asset.outputs.asset }}
           generate_release_notes: true
-          fail_on_error: true
+          fail_on_unmatched_files: true
