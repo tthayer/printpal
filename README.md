@@ -14,9 +14,11 @@ Wi-Fi printer over IPP (the protocol behind AirPrint/Mopria). Built with the
   common 1D formats, via ZXing) and prints it full-page.
 - **Print a Note** — type or paste text with the Light keyboard, PrintPal
   wraps and paginates it into a PDF and prints it.
-- **Printer Settings** — enter your printer's IP address or hostname,
-  tap *Find Printer* to probe the usual IPP queue paths (`/print`,
-  `/ipp/print`, …), and pick Letter/A4. Settings persist on-device.
+- **Printer Settings** — tap *Discover Printers* (mDNS/DNS-SD browse of
+  `_ipp._tcp`, implemented over raw UDP since SDK tools can't use
+  `NsdManager`), tap your printer to IPP-probe and save it; or enter its
+  IP/hostname manually and tap *Find Printer*. Pick Letter/A4. Settings
+  persist on-device. Verified end-to-end on an LP3 + Brother MFC-L3760CDW.
 - Every job is also saved as a PDF under the Tool Manager **Printed PDFs**
   directory (`exports/`), so you can download it to a computer and print it
   there if the printer is unreachable. Exports are not backed up.
