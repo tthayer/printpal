@@ -10,8 +10,7 @@ import com.thelightphone.sdk.ui.LightBarcodeFormats
 /**
  * Code symbologies PrintPal can render for printing: the scanned ML Kit
  * format (from [LightBarcodeFormats]) paired with the ZXing format used to
- * re-encode the payload. ZXing is on the Light SDK dependency allow-list
- * (Passes uses the same library).
+ * re-encode the payload. ZXing is on the Light SDK dependency allow-list.
  */
 enum class CodeKind(val label: String, val mlKitFormat: Int, val zxingFormat: BarcodeFormat) {
     QR("QR Code", LightBarcodeFormats.QR, BarcodeFormat.QR_CODE),

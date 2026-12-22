@@ -40,19 +40,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * "Print a Code": scan a code (e.g. one displayed in the Passes tool) with
- * the SDK camera scanner, or type/paste its contents, then re-render and
- * print it via IPP.
+ * "Print a Code": scan a code with the SDK camera scanner, or type/paste
+ * its contents, then re-render and print it via IPP.
  *
- * Passes-install detection is intentionally absent: the Light SDK exposes no
- * package-manager/query API to tools (no Context access; `getSystemService`,
- * `contentResolver`, reflection and `startActivity` are all plugin-blocked),
- * and Passes keeps its store in its own sandboxed filesDir. This flow works
- * for any code, Passes or not.
- *
- * Re-encoding reproduces the payload, not necessarily Passes' exact scanned
- * symbol grid (which Passes itself preserves for this reason); the printed
- * code is valid and scannable.
+ * Re-encoding reproduces the payload, not necessarily the original scanned
+ * symbol grid; the printed code is valid and scannable.
  */
 class CodeViewModel(
     fileShare: LightFileShare,
@@ -249,7 +241,7 @@ class CodeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, CodeVi
                             lighten = true,
                         )
                         payload == null -> LightText(
-                            text = "Show a code in Passes and scan it, or type its contents.",
+                            text = "Show a code and scan it, or type its contents.",
                             variant = LightTextVariant.Copy,
                             lighten = true,
                         )

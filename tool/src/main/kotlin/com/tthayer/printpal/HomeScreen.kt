@@ -58,10 +58,7 @@ class HomeScreen(sealedActivity: SealedLightActivity) : LightScreen<Unit, HomeVi
                 MenuRow("Print a Photo", "From your Album") {
                     navigateTo(::PhotoListScreen)
                 }
-                // For codes shown in Passes: the SDK gives tools no way to
-                // detect other installed apps, so this entry is always shown
-                // (the flow also works for any code, not just Passes).
-                MenuRow("Print a Code", "Scan or type a code — e.g. from Passes") {
+                MenuRow("Print a Code", "Scan or type a code") {
                     navigateTo(::CodeScreen)
                 }
                 MenuRow("Print a Note", "Type or paste text, then print") {

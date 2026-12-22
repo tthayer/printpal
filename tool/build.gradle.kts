@@ -77,7 +77,7 @@ kotlin {
 
 dependencies {
     implementation(project(":sdk:client"))
-    // Code rendering for "Print a Code" (allow-listed; Passes uses it too).
+    // Code rendering for "Print a Code" (allow-listed).
     implementation(libs.zxing.core)
     testImplementation(libs.kotlin.test)
     ksp(libs.androidx.room.compiler)
